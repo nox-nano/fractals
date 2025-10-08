@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Precision Fractal Flower × Fractional Modulo — FIXED</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  html,body { margin:0; height:100%; background:#06060a; color:#eee; font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+  #controls{
+    position: absolute; left:12px; top:12px; z-index:50;
+    background: rgba(8,9,12,0.88); padding:12px; border-radius:10px; min-width:340px;
+    backdrop-filter: blur(6px);
+    max-height: calc(100vh - 40px); overflow:auto;
+  }
+  label{ display:block; font-size:13px; margin-top:8px; color:#dfe6f0; }
+  input[type=range], input[type=number]{ width: 270px; }
+  button{ margin-top:8px; padding:6px 10px; border-radius:6px; border:0; background:#1f2937; color:#fff; cursor:pointer; }
+  .row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .hint { font-size:12px; color:#b9c2d6; margin-top:6px; }
+  #warn { color:#ffb4b4; font-size:12px; margin-top:6px; }
+  .mini { font-size:12px; color:#c7cfe6; margin-top:6px; }
+  .val { font-weight:700; margin-left:6px; }
+</style>
+</head>
+<body>
+<div id="controls">
+  <label>Central circle radius (px): <span id="valCentralR" class="val">280</span></label>
+  <input id="centralR" type="range" min="80" max="900" value="280">
+
+  <label>Rings (per flower): <span id="valRings" class="val">3</span></label>
+  <input id="rings" type="range" min="1" max="6" value="3">
+
+  <label>Scale ratio per generation (s): <span id="valScale" class="val">0.50</span></label>
+  <input id="scale" type="range" min="0.25" max="0.85" step="0.01" value="0.5">
+
+  <label>Fractal depth (0..2): <span id="valDepth" class="val">2</span></label>
+  <input id="depth" type="range" min="0" max="2" step="1" value="2">
+
+  <label>Multiplier m (decimal): <span id="valM" class="val">2.000</span></label>
+  <input id="mult" type="range" min="0.1" max="120" step="0.001" value="2">
+
+  <label>Points on modulo circle (N): <span id="valN" class="val">720</span></label>
+  <input id="N" type="range" min="8" max="4000" step="1" value="720">
+
+  <label>Modulo Rotation (deg): <span id="valModuloA" class="val">0.00</span></label>
+  <input id="moduloA" type="range" min="-360" max="360" step="0.01" value="0">
+
+  <label>Flower Rotation (deg): <span id="valFlowerA" class="val">0.00</span></label>
+  <input id="flowerA" type="range" min="-360" max="360" step="0.01" value="0">
+
+  <label>Hue base: <span id="valHue" class="val">205</span></label>
+  <input id="hue" type="range" min="0" max="360" step="1" value="205">
+
+  <label>Chord stroke weight: <span id="valStroke" class="val">0.90</span></label>
+  <input id="stroke" type="range" min="0.05" max="3.5" step="0.01" value="0.9">
+
+  <label>Layer brightness (Depth 0 alpha 0..1): <span id="valB0" class="val">0.95</span></label>
+  <input id="b0" type="range" min="0" max="1" step="0.01" value="0.95">
+
+  <label>Layer brightness (Depth 1): <span id="valB1" class="val">0.50</span></label>
+  <input id="b1" type="range" min="0" max="1" step="0.01" value="0.5">
+
+  <label>Layer brightness (Depth 2): <span id="valB2" class="val">0.20</span></label>
+  <input id="b2" type="range" min="0" max="1" step="0.01" value="0.2">
+
+  <div class="row">
+    <button id="alignBtn">Align modulo → flower</button>
+    <button id="animateBtn">Animate m</button>
+    <button id="savePNG">Save PNG</button>
+  </div>
+
+  <div class="row mini">
+    <div>Animate speed (δm/frame): </div>
+    <input id="animSpeed" type="range" min="0.0001" max="0.02" step="0.0001" value="0.002">
+  </div>
+
+  <div class="hint">Fractal fits automatically inside the central circle (depth ≤ 2). Use sliders for precise control only.</div>
+  <div id="warn"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/p5@1.6.0/lib/p5.min.js"></script>
+<script>
+/* Robust single-file implementation (fixed IDs + stable DOM selection)
+   - Depth <= 2 (user-controlled)
+   - Lattice auto-fits inside central circle
+   - Fractional multiplier (m) with continuous mapping
+   - No mouse controls: sliders + buttons only
+*/
+
+const DOM = {};
+const params = {};
+let animating = false, animDir = 1;
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  colorMode(HSL, 360, 100, 100, 1);
+  noFill();
+  strokeCap(ROUND);
+
+  // grab DOM elements safely using document.getElementById
+  const ids = ['centralR','rings','scale','depth','mult','N','moduloA','flowerA','hue','stroke','b0','b1','b2','animSpeed'];
+  ids.forEach(id => DOM[id] = document.getElementById(id));
+
+  // value spans
+  const spans = ['valCentralR','valRings','valScale','valDepth','valM','valN','valModuloA','valFlowerA','valHue','valStroke','valB0','valB1','valB2'];
+  spans.forEach(id => DOM[id] = document.getElementById(id) || DOM[id]);
+
+  // hook buttons
+  const alignBtn = document.getElementById('alignBtn');
+  const animateBtn = document.getElementById('animateBtn');
+  const saveBtn = document.getElementById('savePNG');
+
+  if (alignBtn) alignBtn.addEventListener('click', alignModuloToFlower);
+  if (animateBtn) animateBtn.addEventListener('click', toggleAnimate);
+  if (saveBtn) saveBtn.addEventListener('click', () => saveCanvas('flower_modulo_precision','png'));
+
+  // attach input listeners to update labels instantly
+  const sliderIds = ['centralR','rings','scale','depth','mult','N','moduloA','flowerA','hue','stroke','b0','b1','b2','animSpeed'];
+  sliderIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', updateUI);
+  });
+
+  // initial UI update
+  updateUI();
+  frameRate(60);
+}
+
+function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+
+function updateUI() {
+  // read raw slider values (use fallbacks if missing)
+  const get = id => {
+    const el = document.getElementById(id);
+    return el ? el.value : null;
+  };
+
+  params.centralR = Number(get('centralR') ?? 280);
+  params.rings = Number(get('rings') ?? 3);
+  params.scale = Number(get('scale') ?? 0.5);
+  params.depth = Math.min(2, Number(get('depth') ?? 2));
+  params.m = Number(get('mult') ?? 2.0);
+  params.N = Number(get('N') ?? 720);
+  params.moduloA = radians(Number(get('moduloA') ?? 0.0));
+  params.flowerA = radians(Number(get('flowerA') ?? 0.0));
+  params.hue = Number(get('hue') ?? 205);
+  params.stroke = Number(get('stroke') ?? 0.9);
+  params.b0 = Number(get('b0') ?? 0.95);
+  params.b1 = Number(get('b1') ?? 0.5);
+  params.b2 = Number(get('b2') ?? 0.2);
+  params.animSpeed = Number(get('animSpeed') ?? 0.002);
+
+  // update label spans (if present)
+  const maybeSet = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  maybeSet('valCentralR', params.centralR);
+  maybeSet('valRings', params.rings);
+  maybeSet('valScale', params.scale.toFixed(2));
+  maybeSet('valDepth', params.depth);
+  maybeSet('valM', params.m.toFixed(3));
+  maybeSet('valN', params.N);
+  maybeSet('valModuloA', (degrees(params.moduloA)).toFixed(2));
+  maybeSet('valFlowerA', (degrees(params.flowerA)).toFixed(2));
+  maybeSet('valHue', params.hue);
+  maybeSet('valStroke', params.stroke.toFixed(2));
+  maybeSet('valB0', params.b0.toFixed(2));
+  maybeSet('valB1', params.b1.toFixed(2));
+  maybeSet('valB2', params.b2.toFixed(2));
+
+  // compute unit hex centers and petR to guarantee fit:
+  params.unitCenters = hex_centers_unit(params.rings);
+  let maxNorm = 0;
+  for (let c of params.unitCenters) {
+    const d = Math.hypot(c.x, c.y);
+    if (d > maxNorm) maxNorm = d;
+  }
+  // petR such that every circle centered at distance petR*maxNorm with radius petR fits inside centralR
+  params.petR = params.centralR / (maxNorm + 1.0);
+
+  // performance estimate and warn
+  const warnEl = document.getElementById('warn');
+  const centersCount = params.unitCenters.length;
+  // estimate total flowers ~ centersCount^(depth) roughly (root counts as 1)
+  let est = 1;
+  let pow = 1;
+  for (let i=0;i<=params.depth;i++){ // i=0 root only 1
+    if (i===0) { est = 1; pow = 1; continue; }
+    pow *= centersCount;
+    est += pow;
+    if (est > 20000) break;
+  }
+  if (est > 12000 || params.N > 3000) {
+    if (warnEl) warnEl.textContent = `⚠️ Estimated nodes ≈ ${est}. Consider reducing rings/depth or N. Adaptive sampling will be applied.`;
+  } else {
+    if (warnEl) warnEl.textContent = '';
+  }
+}
+
+// helpers
+function radians(d){ return d * Math.PI / 180; }
+function degrees(r){ return r * 180 / Math.PI; }
+
+// generate unit hex centers for rings
+function hex_centers_unit(rings) {
+  const centers = [];
+  const v2y = Math.sqrt(3)/2.0; // spacing=1
+  for (let ring=0; ring<=rings; ring++){
+    for (let q=-ring; q<=ring; q++){
+      for (let s=-ring; s<=ring; s++){
+        const rCoord = -q - s;
+        const hexDist = (Math.abs(q)+Math.abs(rCoord)+Math.abs(s))/2;
+        if (hexDist !== ring) continue;
+        const x = (q + rCoord/2.0) * 1.0;
+        const y = rCoord * v2y;
+        centers.push({x,y,q,r:ring});
+      }
+    }
+  }
+  return centers;
+}
+
+// draw fractal recursively with generation index (0=root)
+function drawFractal(cx, cy, radius, gen, maxGen) {
+  push();
+  translate(cx, cy);
+  rotate(params.flowerA);
+
+  // stroke alpha by generation
+  let alpha = (gen===0)? params.b0 : (gen===1)? params.b1 : params.b2;
+  stroke((params.hue) % 360, 85, 54, alpha);
+  strokeWeight(1.0);
+
+  const spacing = radius;
+  const v2y = spacing * Math.sqrt(3) / 2.0;
+
+  // draw all rings circles for this flower
+  for (let ring=0; ring<=params.rings; ring++){
+    for (let q=-ring; q<=ring; q++){
+      for (let s=-ring; s<=ring; s++){
+        const rCoord = -q - s;
+        const hexDist = (Math.abs(q)+Math.abs(rCoord)+Math.abs(s))/2;
+        if (hexDist !== ring) continue;
+        const x = (q + rCoord/2.0) * spacing;
+        const y = rCoord * v2y;
+        circle(x, y, radius * 2.0);
+      }
+    }
+  }
+  // emphasize center
+  stroke((params.hue) % 360, 92, 64, Math.min(1, alpha + 0.08));
+  strokeWeight(1.25);
+  circle(0, 0, radius * 2.0);
+
+  // recurse children (if any)
+  if (gen < maxGen) {
+    const childR = radius * params.scale;
+    for (let ring=0; ring<=params.rings; ring++){
+      for (let q=-ring; q<=ring; q++){
+        for (let s=-ring; s<=ring; s++){
+          const rCoord = -q - s;
+          const hexDist = (Math.abs(q)+Math.abs(rCoord)+Math.abs(s))/2;
+          if (hexDist !== ring) continue;
+          const x = (q + rCoord/2.0) * spacing;
+          const y = rCoord * v2y;
+          // recurse at absolute offset
+          drawFractal(x, y, childR, gen + 1, maxGen);
+        }
+      }
+    }
+  }
+
+  pop();
+}
+
+// Draw modulo chords inside central circle with fractional multiplier m
+function drawModulo(cx, cy, R, m, N) {
+  push();
+  translate(cx, cy);
+  rotate(params.moduloA);
+
+  // precompute outer points
+  const pts = new Array(N);
+  for (let i=0;i<N;i++){
+    const a = TWO_PI * i / N - HALF_PI;
+    pts[i] = {x: Math.cos(a)*R, y: Math.sin(a)*R, a};
+  }
+
+  // adaptive sampling step
+  const step = Math.max(1, Math.floor(N / 3000)); // ~3000 lines max
+
+  // glow pass (ADD)
+  blendMode(ADD);
+  drawingContext.shadowBlur = 12;
+  drawingContext.shadowColor = `hsl(${params.hue} 80% 60% / 0.18)`;
+  strokeWeight(Math.max(0.12, params.stroke * 0.6));
+  for (let i=0;i<N;i+=step) {
+    const t = (i * m) % N; // fractional target index
+    const a2 = TWO_PI * t / N - HALF_PI;
+    const x2 = Math.cos(a2) * R;
+    const y2 = Math.sin(a2) * R;
+    const p1 = pts[i];
+    stroke((params.hue + degrees((p1.a + a2)/2)) % 360, 88, 62, 0.035);
+    line(p1.x, p1.y, x2, y2);
+  }
+
+  // crisp pass
+  drawingContext.shadowBlur = 4;
+  strokeWeight(Math.max(0.18, params.stroke));
+  for (let i=0;i<N;i+=step) {
+    const t = (i * m) % N;
+    const a2 = TWO_PI * t / N - HALF_PI;
+    const x2 = Math.cos(a2) * R;
+    const y2 = Math.sin(a2) * R;
+    const p1 = pts[i];
+    const mid = (p1.a + a2) / 2;
+    const hueShift = (degrees(mid)) % 360;
+    const light = 44 + 12 * Math.cos(mid*2);
+    stroke((params.hue + hueShift) % 360, 92, light, 0.22);
+    line(p1.x, p1.y, x2, y2);
+  }
+
+  // glints
+  noStroke();
+  for (let i=0;i<N;i+=Math.max(1, Math.floor(N/240))) {
+    const p = pts[i];
+    fill((params.hue + (i/N)*360) % 360, 92, 62, 0.9);
+    ellipse(p.x, p.y, Math.min(3.6, 2.0 + params.stroke*2), Math.min(3.6, 2.0 + params.stroke*2));
+  }
+
+  // restore
+  blendMode(BLEND);
+  drawingContext.shadowBlur = 0;
+  pop();
+}
+
+function draw() {
+  // ensure UI values are kept fresh (anim may change m)
+  updateUI();
+
+  background(8);
+  push();
+  translate(width/2, height/2);
+
+  if (animating) {
+    // change m smoothly and keep it inside slider bounds
+    const el = document.getElementById('mult');
+    if (el) {
+      let cur = Number(el.value);
+      cur += params.animSpeed * animDir;
+      const minV = Number(el.min || 0.1), maxV = Number(el.max || 120);
+      if (cur > maxV) { cur = maxV; animDir = -1; }
+      if (cur < minV) { cur = minV; animDir = 1; }
+      el.value = cur.toFixed(3);
+      params.m = cur;
+      // update displayed m label
+      const s = document.getElementById('valM'); if (s) s.textContent = params.m.toFixed(3);
+    }
+  }
+
+  // draw fitted fractal (root petR computed in updateUI)
+  drawFractal(0, 0, params.petR, 0, params.depth);
+
+  // draw central circle boundary (subtle)
+  noFill();
+  stroke((params.hue) % 360, 92, 12, 0.06);
+  strokeWeight(1);
+  circle(0, 0, params.centralR * 2.0);
+
+  // draw modulo chords inside central circle
+  drawModulo(0, 0, params.centralR, params.m, params.N);
+
+  // overlay central guide
+  stroke((params.hue) % 360, 92, 64, 0.14);
+  strokeWeight(1.1);
+  circle(0,0, params.centralR*2.0);
+
+  pop();
+}
+
+// Align modulo rotation to flower rotation
+function alignModuloToFlower() {
+  const deg = -degrees(params.flowerA);
+  const el = document.getElementById('moduloA');
+  if (el) el.value = deg.toFixed(2);
+  updateUI();
+}
+
+// toggle animate
+function toggleAnimate() {
+  animating = !animating;
+  const btn = document.getElementById('animateBtn');
+  if (btn) btn.textContent = animating ? 'Stop animation' : 'Animate m';
+}
+
+// small util
+function radians(d){ return d * Math.PI / 180; }
+function degrees(r){ return r * 180 / Math.PI; }
+</script>
+</body>
+</html>
