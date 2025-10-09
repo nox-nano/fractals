@@ -3,14 +3,98 @@
     <h1 class="main-title">[ FRACTAL HUB ]</h1>
 
     <div class="projects">
-      <!-- Modulo Times Table -->
-      <NuxtLink to="/modulo-times-table" class="project-card">
+      <!-- Modulo Web (Sphere) -->
+      <NuxtLink to="/modulo-web" class="project-card card-green">
         <div class="preview">
           <div v-if="isReady" class="canvas-container">
             <TresCanvas clear-color="#000000">
               <TresPerspectiveCamera :position="[0, 0, 15]" :fov="60" />
               <TresGroup :rotation="[0, rotation * 0.3, 0]">
-                <TresLineSegments :geometry="icosahedronGeometry" :material="wireMaterial" />
+                <ModuloWeb3D
+                  :layers="4"
+                  :points-per-circle="40"
+                  :multiplier="2.0"
+                  :sphere-radius="4.0"
+                  :color="'#00ff00'"
+                  :line-opacity="0.4"
+                  :show-points="false"
+                  :show-wireframe="false"
+                />
+              </TresGroup>
+              <TresAmbientLight :intensity="0.3" />
+            </TresCanvas>
+          </div>
+        </div>
+        <div class="info">
+          <h2>MODULO WEB</h2>
+          <p class="description">// Sphere from circular slices<br>// Modulo pattern connections<br>// Perpendicular slice directions</p>
+        </div>
+      </NuxtLink>
+
+      <!-- Modulo Cube -->
+      <NuxtLink to="/modulo-cube" class="project-card card-magenta">
+        <div class="preview">
+          <div v-if="isReady" class="canvas-container">
+            <TresCanvas clear-color="#000000">
+              <TresPerspectiveCamera :position="[0, 0, 15]" :fov="60" />
+              <TresGroup :rotation="[rotation * 0.2, rotation * 0.3, 0]">
+                <ModuloCube3D
+                  :layers="4"
+                  :points-per-edge="12"
+                  :multiplier="2.0"
+                  :cube-size="4.0"
+                  :color="'#ff00ff'"
+                  :line-opacity="0.4"
+                  :show-points="false"
+                  :show-wireframe="false"
+                />
+              </TresGroup>
+              <TresAmbientLight :intensity="0.3" />
+            </TresCanvas>
+          </div>
+        </div>
+        <div class="info">
+          <h2>MODULO CUBE</h2>
+          <p class="description">// Cube from square slices<br>// Edge-only point distribution<br>// Three perpendicular planes</p>
+        </div>
+      </NuxtLink>
+
+      <!-- Modulo Pyramid -->
+      <NuxtLink to="/modulo-pyramid" class="project-card card-cyan">
+        <div class="preview">
+          <div v-if="isReady" class="canvas-container">
+            <TresCanvas clear-color="#000000">
+              <TresPerspectiveCamera :position="[0, 0, 15]" :fov="60" />
+              <TresGroup :rotation="[rotation * 0.15, rotation * 0.25, 0]">
+                <ModuloPyramid3D
+                  :layers="6"
+                  :points-per-edge="12"
+                  :multiplier="2.0"
+                  :pyramid-size="4.0"
+                  :color="'#00ffff'"
+                  :line-opacity="0.4"
+                  :show-points="false"
+                  :show-wireframe="false"
+                />
+              </TresGroup>
+              <TresAmbientLight :intensity="0.3" />
+            </TresCanvas>
+          </div>
+        </div>
+        <div class="info">
+          <h2>MODULO PYRAMID</h2>
+          <p class="description">// Pyramid from triangular slices<br>// Edge perimeter connections<br>// Scaling from base to apex</p>
+        </div>
+      </NuxtLink>
+
+      <!-- Modulo Times Table -->
+      <NuxtLink to="/modulo-times-table" class="project-card card-green">
+        <div class="preview">
+          <div v-if="isReady" class="canvas-container">
+            <TresCanvas clear-color="#000000">
+              <TresPerspectiveCamera :position="[0, 0, 15]" :fov="60" />
+              <TresGroup :rotation="[0, rotation * 0.3, 0]">
+                <TresLineSegments :geometry="icosahedronGeometry" :material="wireMaterialGreen" />
               </TresGroup>
               <TresAmbientLight :intensity="0.5" />
             </TresCanvas>
@@ -23,13 +107,13 @@
       </NuxtLink>
 
       <!-- Flower of Life -->
-      <NuxtLink to="/flower-of-life" class="project-card">
+      <NuxtLink to="/flower-of-life" class="project-card card-green">
         <div class="preview">
           <div v-if="isReady" class="canvas-container">
             <TresCanvas clear-color="#000000">
               <TresPerspectiveCamera :position="[0, 0, 25]" :fov="60" />
               <TresGroup :rotation="[rotation * 0.2, 0, 0]">
-                <TresLineSegments :geometry="pyramidGeometry" :material="wireMaterial" />
+                <TresLineSegments :geometry="pyramidGeometry" :material="wireMaterialGreen" />
               </TresGroup>
               <TresAmbientLight :intensity="0.5" />
             </TresCanvas>
@@ -41,33 +125,14 @@
         </div>
       </NuxtLink>
 
-      <!-- Fractal Forge -->
-      <NuxtLink to="/fractal-forge" class="project-card">
-        <div class="preview">
-          <div v-if="isReady" class="canvas-container">
-            <TresCanvas clear-color="#000000">
-              <TresPerspectiveCamera :position="[0, 0, 15]" :fov="60" />
-              <TresGroup :rotation="[rotation * 0.15, rotation * 0.25, 0]">
-                <TresLineSegments :geometry="sierpinskiGeometry" :material="wireMaterial" />
-              </TresGroup>
-              <TresAmbientLight :intensity="0.5" />
-            </TresCanvas>
-          </div>
-        </div>
-        <div class="info">
-          <h2>FRACTAL FORGE</h2>
-          <p class="description">// Interdimensional fractals<br>// Organic cloud structures<br>// Recursive subdivision</p>
-        </div>
-      </NuxtLink>
-
-      <!-- Simple Fractal (bonus) -->
-      <NuxtLink to="/fractal-simple" class="project-card">
+      <!-- Simple Fractal -->
+      <NuxtLink to="/fractal-simple" class="project-card card-green">
         <div class="preview">
           <div v-if="isReady" class="canvas-container">
             <TresCanvas clear-color="#000000">
               <TresPerspectiveCamera :position="[0, 0, 12]" :fov="60" />
               <TresGroup :rotation="[0, rotation * 0.4, 0]">
-                <TresLineSegments :geometry="octahedronGeometry" :material="wireMaterial" />
+                <TresLineSegments :geometry="octahedronGeometry" :material="wireMaterialGreen" />
               </TresGroup>
               <TresAmbientLight :intensity="0.5" />
             </TresCanvas>
@@ -90,6 +155,9 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { TresCanvas } from '@tresjs/core'
 import * as THREE from 'three'
+import ModuloWeb3D from '~/components/ModuloWeb3D.vue'
+import ModuloCube3D from '~/components/ModuloCube3D.vue'
+import ModuloPyramid3D from '~/components/ModuloPyramid3D.vue'
 
 const rotation = ref(0)
 const isReady = ref(false)
@@ -114,8 +182,8 @@ onUnmounted(() => {
   }
 })
 
-// Create simple preview geometries
-const wireMaterial = new THREE.LineBasicMaterial({
+// Create color-specific materials
+const wireMaterialGreen = new THREE.LineBasicMaterial({
   color: 0x00ff00,
   transparent: true,
   opacity: 0.8
@@ -147,29 +215,6 @@ const pyramidGeometry = (() => {
       0, h, 0
     )
   }
-
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  return geometry
-})()
-
-// Sierpinski tetrahedron for Fractal Forge
-const sierpinskiGeometry = (() => {
-  const positions: number[] = []
-  const size = 4
-  const h = size * Math.sqrt(2/3)
-
-  const v = [
-    new THREE.Vector3(0, h/2, 0),
-    new THREE.Vector3(-size/2, -h/2, size/(2*Math.sqrt(3))),
-    new THREE.Vector3(size/2, -h/2, size/(2*Math.sqrt(3))),
-    new THREE.Vector3(0, -h/2, -size/Math.sqrt(3))
-  ]
-
-  const edges = [[0,1], [0,2], [0,3], [1,2], [2,3], [3,1]]
-  edges.forEach(([i, j]) => {
-    positions.push(v[i].x, v[i].y, v[i].z, v[j].x, v[j].y, v[j].z)
-  })
 
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -247,6 +292,81 @@ body {
   border-color: #00ff00;
   box-shadow: 0 0 40px rgba(0, 255, 0, 0.6);
   transform: translateY(-5px);
+}
+
+/* Green theme (default) */
+.card-green {
+  border-color: #00ff00;
+  color: #00ff00;
+  box-shadow: 0 0 20px rgba(0, 255, 0, 0.2);
+}
+
+.card-green:hover {
+  border-color: #00ff00;
+  box-shadow: 0 0 40px rgba(0, 255, 0, 0.6);
+}
+
+.card-green .preview {
+  border-bottom-color: #00ff00;
+}
+
+.card-green .info h2 {
+  color: #00ff00;
+  border-bottom-color: #003300;
+}
+
+.card-green .description {
+  color: #00aa00;
+}
+
+/* Magenta theme */
+.card-magenta {
+  border-color: #ff00ff;
+  color: #ff00ff;
+  box-shadow: 0 0 20px rgba(255, 0, 255, 0.2);
+}
+
+.card-magenta:hover {
+  border-color: #ff00ff;
+  box-shadow: 0 0 40px rgba(255, 0, 255, 0.6);
+}
+
+.card-magenta .preview {
+  border-bottom-color: #ff00ff;
+}
+
+.card-magenta .info h2 {
+  color: #ff00ff;
+  border-bottom-color: #330033;
+}
+
+.card-magenta .description {
+  color: #ff00aa;
+}
+
+/* Cyan theme */
+.card-cyan {
+  border-color: #00ffff;
+  color: #00ffff;
+  box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+}
+
+.card-cyan:hover {
+  border-color: #00ffff;
+  box-shadow: 0 0 40px rgba(0, 255, 255, 0.6);
+}
+
+.card-cyan .preview {
+  border-bottom-color: #00ffff;
+}
+
+.card-cyan .info h2 {
+  color: #00ffff;
+  border-bottom-color: #003333;
+}
+
+.card-cyan .description {
+  color: #00aaaa;
 }
 
 .preview {

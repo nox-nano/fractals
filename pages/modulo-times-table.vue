@@ -8,6 +8,7 @@
       :color="selectedColor"
       :m="multiplier"
       :stringColor="stringColor"
+      :pointsPerEdge="pointsPerEdge"
     />
 
     <TresAmbientLight :intensity="0.5" />
@@ -35,6 +36,14 @@
     </div>
 
     <div class="control">
+      <label>Points per Edge: <strong>{{ pointsPerEdge }}</strong></label>
+      <input type="range" v-model.number="pointsPerEdge" min="3" max="20" step="1" />
+      <div class="hint-small">
+        Points distributed along each edge
+      </div>
+    </div>
+
+    <div class="control">
       <label>
         Multiplier (m): <strong>{{ multiplier.toFixed(2) }}</strong>
         <button @click="toggleAnimation" class="anim-toggle">
@@ -50,7 +59,7 @@
         :disabled="isAnimating"
       />
       <div class="hint-small">
-        vertex i → vertex (i × m) mod total_vertices
+        point i → point (i × m) mod total_points
       </div>
     </div>
 
@@ -93,6 +102,7 @@ const selectedColor = ref('#00ff00')
 const stringColor = ref('#ff00ff')
 const isAnimating = ref(false)
 const animSpeed = ref(0.005)
+const pointsPerEdge = ref(8)
 
 let animationFrame: number | null = null
 

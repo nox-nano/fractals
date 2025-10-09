@@ -7,6 +7,7 @@ const props = defineProps<{
   color: string
   m: number
   stringColor: string
+  pointsPerEdge?: number
 }>()
 
 const polyhedronRef = ref()
@@ -57,88 +58,132 @@ watch(() => props.color, (newColor) => {
   wireframeMaterial.value.color.set(newColor)
 })
 
-// Extract vertices from polyhedron for modulo connections
-function getPolyhedronVertices(N: number, radius: number): THREE.Vector3[] {
+// Distribute points evenly along polyhedron edges
+function getEdgePoints(N: number, radius: number, pointsPerEdge: number): THREE.Vector3[] {
   const geometry = createPolyhedronByFaces(N, radius)
+
+  // Convert to non-indexed geometry to ensure we have all data
+  if (geometry.index) {
+    geometry.toNonIndexed()
+  }
+
   const positionAttr = geometry.getAttribute('position')
   const positions = positionAttr.array as Float32Array
 
-  // Get unique vertices (BufferGeometry may have duplicates)
-  const vertices: THREE.Vector3[] = []
-  const uniqueMap = new Map<string, THREE.Vector3>()
+  // Get unique vertices first
+  const uniqueVertices: THREE.Vector3[] = []
+  const vertexMap = new Map<string, number>()
 
   for (let i = 0; i < positions.length; i += 3) {
     const v = new THREE.Vector3(positions[i], positions[i + 1], positions[i + 2])
     const key = `${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)}`
-    if (!uniqueMap.has(key)) {
-      uniqueMap.set(key, v)
-      vertices.push(v)
+    if (!vertexMap.has(key)) {
+      vertexMap.set(key, uniqueVertices.length)
+      uniqueVertices.push(v)
     }
   }
 
-  return vertices
+  // Extract unique edges from triangles
+  const edgeSet = new Set<string>()
+  const edges: [number, number][] = []
+
+  // Process every 3 vertices as a triangle
+  for (let i = 0; i < positions.length; i += 9) {
+    const v1 = new THREE.Vector3(positions[i], positions[i + 1], positions[i + 2])
+    const v2 = new THREE.Vector3(positions[i + 3], positions[i + 4], positions[i + 5])
+    const v3 = new THREE.Vector3(positions[i + 6], positions[i + 7], positions[i + 8])
+
+    const k1 = `${v1.x.toFixed(5)},${v1.y.toFixed(5)},${v1.z.toFixed(5)}`
+    const k2 = `${v2.x.toFixed(5)},${v2.y.toFixed(5)},${v2.z.toFixed(5)}`
+    const k3 = `${v3.x.toFixed(5)},${v3.y.toFixed(5)},${v3.z.toFixed(5)}`
+
+    const idx1 = vertexMap.get(k1)
+    const idx2 = vertexMap.get(k2)
+    const idx3 = vertexMap.get(k3)
+
+    if (idx1 !== undefined && idx2 !== undefined && idx3 !== undefined) {
+      const edgePairs: [number, number][] = [
+        [idx1, idx2],
+        [idx2, idx3],
+        [idx3, idx1]
+      ]
+
+      edgePairs.forEach(([a, b]) => {
+        const edgeKey = [Math.min(a, b), Math.max(a, b)].join(',')
+        if (!edgeSet.has(edgeKey)) {
+          edgeSet.add(edgeKey)
+          edges.push([a, b])
+        }
+      })
+    }
+  }
+
+  // Distribute points along each edge
+  const edgePoints: THREE.Vector3[] = []
+  const pointsMap = new Map<string, THREE.Vector3>()
+
+  edges.forEach(([idxA, idxB]) => {
+    const vA = uniqueVertices[idxA]
+    const vB = uniqueVertices[idxB]
+
+    // Add points along edge (skip last point to avoid duplicates at vertices)
+    for (let i = 0; i < pointsPerEdge - 1; i++) {
+      const t = i / (pointsPerEdge - 1)
+      const point = new THREE.Vector3().lerpVectors(vA, vB, t)
+      const key = `${point.x.toFixed(5)},${point.y.toFixed(5)},${point.z.toFixed(5)}`
+
+      if (!pointsMap.has(key)) {
+        pointsMap.set(key, point)
+        edgePoints.push(point)
+      }
+    }
+  })
+
+  return edgePoints
 }
 
 // Create curved modulo multiplication table strings
 const moduloStringsGeometry = computed(() => {
-  const vertices = getPolyhedronVertices(props.N, 5)
+  const ptsPerEdge = props.pointsPerEdge ?? 8
+  const vertices = getEdgePoints(props.N, 5, ptsPerEdge)
   const numVertices = vertices.length
   const positions: number[] = []
   const colors: number[] = []
 
   // Count how many times each edge is used
   const edgeUsageMap = new Map<string, number>()
-  const edgeCountMap = new Map<string, number>()
 
   for (let i = 0; i < numVertices; i++) {
     const targetIndex = Math.floor((i * props.m) % numVertices)
+    if (i === targetIndex) continue
     const edgeKey = [Math.min(i, targetIndex), Math.max(i, targetIndex)].join(',')
     edgeUsageMap.set(edgeKey, (edgeUsageMap.get(edgeKey) || 0) + 1)
   }
 
   // Find max usage for normalization
-  const maxUsage = Math.max(...Array.from(edgeUsageMap.values()))
+  const maxUsage = Math.max(...Array.from(edgeUsageMap.values()), 1)
 
-  // Create geometry with curved paths
+  // Create geometry with straight line connections
   const baseColor = new THREE.Color(props.stringColor)
-  const curveSegments = 10
 
   for (let i = 0; i < numVertices; i++) {
     const targetIndex = Math.floor((i * props.m) % numVertices)
+    if (i === targetIndex) continue
+
     const p1 = vertices[i]
     const p2 = vertices[targetIndex]
 
     const edgeKey = [Math.min(i, targetIndex), Math.max(i, targetIndex)].join(',')
     const usage = edgeUsageMap.get(edgeKey) || 1
-    const intensity = Math.pow(usage / maxUsage, 0.5) // Square root for better visibility
+    const intensity = Math.pow(usage / maxUsage, 0.6)
 
-    // Get which occurrence this is for offsetting
-    const occurrence = edgeCountMap.get(edgeKey) || 0
-    edgeCountMap.set(edgeKey, occurrence + 1)
+    // Simple straight line connection
+    positions.push(p1.x, p1.y, p1.z)
+    positions.push(p2.x, p2.y, p2.z)
 
-    // Calculate curve control point
-    const midPoint = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5)
-    const direction = new THREE.Vector3().subVectors(p2, p1)
-    const perpendicular = new THREE.Vector3(-direction.y, direction.x, direction.z).normalize()
-
-    // Offset curve based on occurrence to separate overlapping strings
-    const offset = (occurrence - (usage - 1) / 2) * 0.3
-    const curveHeight = 0.5 + offset
-    const controlPoint = midPoint.clone().add(perpendicular.multiplyScalar(curveHeight))
-
-    // Create quadratic bezier curve
-    const curve = new THREE.QuadraticBezierCurve3(p1, controlPoint, p2)
-    const curvePoints = curve.getPoints(curveSegments)
-
-    // Add curve segments
-    for (let j = 0; j < curvePoints.length - 1; j++) {
-      positions.push(curvePoints[j].x, curvePoints[j].y, curvePoints[j].z)
-      positions.push(curvePoints[j + 1].x, curvePoints[j + 1].y, curvePoints[j + 1].z)
-
-      // Color with intensity, but keep hue
-      colors.push(baseColor.r * intensity, baseColor.g * intensity, baseColor.b * intensity)
-      colors.push(baseColor.r * intensity, baseColor.g * intensity, baseColor.b * intensity)
-    }
+    // Color with intensity
+    colors.push(baseColor.r * intensity, baseColor.g * intensity, baseColor.b * intensity)
+    colors.push(baseColor.r * intensity, baseColor.g * intensity, baseColor.b * intensity)
   }
 
   const geometry = new THREE.BufferGeometry()
@@ -147,12 +192,12 @@ const moduloStringsGeometry = computed(() => {
   return geometry
 })
 
-// Modulo strings material - curved strings with intensity-based colors
+// Modulo strings material - straight lines with intensity-based colors
 const moduloStringsMaterial = shallowRef(
   new THREE.LineBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.6,
     blending: THREE.AdditiveBlending,
     linewidth: 2,
   })
